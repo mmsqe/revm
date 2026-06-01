@@ -48,6 +48,7 @@ pub fn create_init_frame<CTX: ContextTr>(
                 return_memory_offset: 0..0,
                 reservoir,
                 charged_new_account_state_gas: false,
+                runcode_input: None,
             })))
         }
         TxKind::Create => Ok(FrameInput::Create(Box::new(CreateInputs::new(

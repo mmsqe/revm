@@ -207,6 +207,90 @@ pub fn call<const KIND: u8, IT: ITy, H: Host + ?Sized>(mut context: Ictx<'_, H, 
                 return_memory_offset,
                 reservoir: context.interpreter.gas.reservoir(),
                 charged_new_account_state_gas,
+                runcode_input: None,
+            },
+        ))));
+    Err(InstructionResult::Suspend)
+}
+
+/// Implements the RUNCODE instruction (EIP-7990).
+///
+/// Executes bytecode taken from memory in the current execution context: same
+/// storage, address, caller and value as the running frame, with an isolated
+/// stack and the supplied args as calldata. Mirrors DELEGATECALL, but the code
+/// comes from memory (carried inline via [`CallInputs::runcode_input`]) instead
+/// of being loaded from an account.
+pub fn run_code<IT: ITy, H: Host + ?Sized>(context: Ictx<'_, H, IT>) -> Result {
+    // EIP-7990 RUNCODE activates in Amsterdam; reject it (NotActivated) on earlier specs.
+    check!(context.interpreter, AMSTERDAM);
+
+    // Stack: gas, codeOffset, codeLength, argsOffset, argsLength, retOffset, retLength.
+    popn!([local_gas_limit, code_offset, code_len], context.interpreter);
+    let local_gas_limit = u64::try_from(local_gas_limit).unwrap_or(u64::MAX);
+
+    // EIP-7990 base cost (charged inline; RUNCODE has no static gas-table entry).
+    gas!(context.interpreter, 100);
+
+    // Read the code blob from memory.
+    let code_len = as_usize_or_fail!(context.interpreter, code_len);
+    let code = if code_len != 0 {
+        let code_offset = as_usize_or_fail!(context.interpreter, code_offset);
+        context
+            .interpreter
+            .resize_memory(context.host.gas_params(), code_offset, code_len)?;
+        Bytes::copy_from_slice(
+            context
+                .interpreter
+                .memory
+                .slice_len(code_offset, code_len)
+                .as_ref(),
+        )
+    } else {
+        Bytes::new()
+    };
+
+    // Remaining stack params (argsOffset, argsLength, retOffset, retLength) plus
+    // memory-expansion gas for the args/return ranges.
+    let (input, return_memory_offset) =
+        get_memory_input_and_out_ranges(context.interpreter, context.host.gas_params())?;
+
+    // EIP-150 63/64 gas forwarding. No account-access cost -- code is inline.
+    let mut gas_limit = context.interpreter.gas.remaining();
+    if context
+        .interpreter
+        .runtime_flag
+        .spec_id()
+        .is_enabled_in(SpecId::TANGERINE)
+    {
+        gas_limit = context.host.gas_params().call_stipend_reduction(gas_limit);
+    }
+    let gas_limit = core::cmp::min(gas_limit, local_gas_limit);
+    gas!(context.interpreter, gas_limit);
+
+    let target = context.interpreter.input.target_address();
+    let caller = context.interpreter.input.caller_address();
+    let value = CallValue::Apparent(context.interpreter.input.call_value());
+    let is_static = context.interpreter.runtime_flag.is_static();
+
+    // Run the in-memory code in the current account's context.
+    context
+        .interpreter
+        .bytecode
+        .set_action(InterpreterAction::NewFrame(FrameInput::Call(Box::new(
+            CallInputs {
+                input: CallInput::SharedBuffer(input),
+                gas_limit,
+                target_address: target,
+                caller,
+                bytecode_address: target,
+                known_bytecode: Default::default(),
+                value,
+                scheme: CallScheme::DelegateCall,
+                is_static,
+                return_memory_offset,
+                reservoir: context.interpreter.gas.reservoir(),
+                charged_new_account_state_gas: false,
+                runcode_input: Some(code),
             },
         ))));
     Err(InstructionResult::Suspend)

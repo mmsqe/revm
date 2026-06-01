@@ -292,6 +292,7 @@ const fn instruction_table_impl<WIRE: InterpreterTypes, H: Host>() -> Instructio
     table[CALLCODE as usize] = Instruction::new(contract::call::<CALLCODE, _, _>);
     table[RETURN as usize] = Instruction::new(control::ret);
     table[DELEGATECALL as usize] = Instruction::new(contract::call::<DELEGATECALL, _, _>);
+    table[RUNCODE as usize] = Instruction::new(contract::run_code::<_, _>);
     table[CREATE2 as usize] = Instruction::new(contract::create::<true, _, _>);
 
     table[STATICCALL as usize] = Instruction::new(contract::call::<STATICCALL, _, _>);

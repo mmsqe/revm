@@ -195,6 +195,7 @@ impl OpCode {
                 | OpCode::REVERT
                 | OpCode::CREATE
                 | OpCode::CREATE2
+                | OpCode::RUNCODE
         )
     }
 
@@ -646,7 +647,7 @@ opcodes! {
     0xF3 => RETURN       => stack_io(2, 0), terminating;
     0xF4 => DELEGATECALL => stack_io(6, 1);
     0xF5 => CREATE2      => stack_io(4, 1);
-    // 0xF6
+    0xF6 => RUNCODE      => stack_io(7, 1); // EIP-7990
     // 0xF7
     // 0xF8
     // 0xF9
@@ -729,7 +730,7 @@ mod tests {
         for _ in OPCODE_INFO.into_iter().flatten() {
             opcode_num += 1;
         }
-        assert_eq!(opcode_num, 154);
+        assert_eq!(opcode_num, 155);
     }
 
     #[test]

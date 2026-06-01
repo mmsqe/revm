@@ -174,6 +174,10 @@ pub struct CallInputs {
     /// On revert/halt of the resulting frame the parent must refund this charge
     /// to the reservoir, matching the CREATE pattern.
     pub charged_new_account_state_gas: bool,
+    /// EIP-7990 RUNCODE: when `Some`, the frame executes this in-memory bytecode
+    /// instead of loading code from `bytecode_address`. `None` for every other
+    /// call variant.
+    pub runcode_input: Option<Bytes>,
 }
 
 impl CallInputs {

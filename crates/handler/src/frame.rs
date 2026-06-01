@@ -22,7 +22,7 @@ use interpreter::{
 use primitives::{
     constants::CALL_STACK_LIMIT,
     hardfork::SpecId::{self, HOMESTEAD, LONDON, SPURIOUS_DRAGON},
-    Address, Bytes, U256,
+    keccak256, Address, Bytes, U256,
 };
 use state::Bytecode;
 use std::{borrow::ToOwned, boxed::Box, vec::Vec};
@@ -224,7 +224,14 @@ impl EthFrame<EthInterpreter> {
         }
 
         // Get bytecode and hash - either from known_bytecode or load from account
-        let (bytecode_hash, bytecode) = inputs.known_bytecode.clone();
+        let (mut bytecode_hash, mut bytecode) = inputs.known_bytecode.clone();
+
+        // EIP-7990 RUNCODE: execute the in-memory bytecode carried on the call
+        // inputs instead of the code stored at `bytecode_address`.
+        if let Some(code) = &inputs.runcode_input {
+            bytecode = Bytecode::new_raw(code.clone());
+            bytecode_hash = keccak256(code);
+        }
 
         // Returns success if bytecode is empty.
         if bytecode.is_empty() {
